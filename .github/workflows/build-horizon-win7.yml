@@ -1,0 +1,68 @@
+name: Build Horizon Win7
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Upstream horizon-rust/horizon release tag"
+        required: false
+        default: "nightly"
+        type: string
+  schedule:
+    - cron: "0 4 * * 1"
+
+permissions:
+  contents: write
+
+jobs:
+  build-win7:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-17
+          components: rust-src
+
+      - name: Cache Cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: horizon-win7-cargo-${{ runner.os }}-${{ github.event.inputs.tag || 'nightly' }}
+
+      - name: Build & verify Horizon Windows 7 SP1 x64 bundle
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          ./scripts/build-horizon-win7.ps1 -HorizonTag "${{ github.event.inputs.tag || 'nightly' }}" -NightlyToolchain "nightly-2026-12-17" -OutDir "dist"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: horizon-windows-x64-win7
+          path: dist/*
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.event.inputs.tag || 'nightly' }}"
+          $meta = Get-Content dist/release-meta.json -Raw | ConvertFrom-Json
+          $notes = "Windows 7 SP1 x64 compatibility build of horizon-rust/horizon ($($meta.name), published $($meta.published_at)).`n`nRequires Vulkan or OpenGL GPU driver on Windows 7. Licensed under LGPL-3.0-or-later."
+          $exists = gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag dist/horizon-windows-x64-win7.zip dist/SHA256SUMS --clobber
+            gh release edit $tag --title "$($meta.name) (Win7)" --notes $notes --prerelease
+          } else {
+            gh release create $tag dist/horizon-windows-x64-win7.zip dist/SHA256SUMS --title "$($meta.name) (Win7)" --notes $notes --prerelease
+          }
