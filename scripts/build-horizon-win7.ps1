@@ -112,13 +112,13 @@ try {
         --config $CfgFile
     if ($LASTEXITCODE -ne 0) { throw "horizon-prepare Win7 build failed" }
 
-    Write-Host "Building horizon-client (x86_64-win7-windows-msvc, no controllers/WinRT)..." -ForegroundColor Cyan
+    Write-Host "Building horizon-client (horizon-game, x86_64-win7-windows-msvc, no controllers/WinRT)..." -ForegroundColor Cyan
     & rustup run $NightlyToolchain cargo build `
         --release `
-        -p horizon-client `
+        -p horizon-game `
         --bin horizon-client `
         --no-default-features `
-        --features audio,horizon-extras `
+        --features audio,horizon-extras,horizon-client/client-lib-default `
         --target x86_64-win7-windows-msvc `
         -Z build-std=std,panic_abort `
         --config $CfgFile
